@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { navigationCube } from "./navigation-cube.js";
-import type { AssemblyModel, AssemblyPart } from "./load-model.js";
+import { cadFaceMaterial, type AssemblyModel, type AssemblyPart } from "./load-model.js";
 import type { CubeCommand } from "./navigation-cube.js";
 
 export interface ViewOptions {
@@ -50,7 +50,10 @@ export function installViewer(root: ShadowRoot, model: AssemblyModel, options: V
   if (!parts.size) throw Error("模型中没有可显示的零件");
   let selected: AssemblyPart | undefined;
   const originals = new Map<THREE.Mesh, THREE.Mesh["material"]>();
-  const highlight = new THREE.MeshPhongMaterial({ color: 0x17a783, side: THREE.DoubleSide });
+  const highlightColor = 0x17a783;
+  const highlight = model.format === "json"
+    ? cadFaceMaterial(highlightColor)
+    : new THREE.MeshPhongMaterial({ color: highlightColor, side: THREE.DoubleSide });
   signal.addEventListener("abort", () => {
     for (const [mesh, material] of originals) mesh.material = material;
     highlight.dispose();

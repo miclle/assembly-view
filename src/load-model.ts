@@ -13,12 +13,13 @@ export interface AssemblyPart {
 }
 
 export interface AssemblyModel {
+  format: "json" | "glb";
   root: THREE.Group;
   parts: Map<THREE.Object3D, AssemblyPart>;
   owners: Map<THREE.Object3D, AssemblyPart>;
 }
 
-function indexParts(root: THREE.Group): AssemblyModel {
+function indexParts(root: THREE.Group, format: AssemblyModel["format"]): AssemblyModel {
   const parts = new Map<THREE.Object3D, AssemblyPart>();
   const owners = new Map<THREE.Object3D, AssemblyPart>();
   let usesPartMetadata = false;
@@ -47,7 +48,7 @@ function indexParts(root: THREE.Group): AssemblyModel {
     owners.set(mesh, part);
   });
   for (const part of parts.values()) part.box.getCenter(part.center);
-  return { root, parts, owners };
+  return { format, root, parts, owners };
 }
 
 export async function loadModel(src: string, signal: AbortSignal): Promise<AssemblyModel> {
@@ -61,11 +62,11 @@ export async function loadModel(src: string, signal: AbortSignal): Promise<Assem
   signal.throwIfAborted();
   if (new TextDecoder().decode(bytes.subarray(0, 4)) === "glTF") {
     const { scene } = await new GLTFLoader().parseAsync(bytes.buffer, new URL(".", response.url).href);
-    return indexParts(scene);
+    return indexParts(scene, "glb");
   }
   const groups: unknown = JSON.parse(new TextDecoder().decode(bytes));
   if (!Array.isArray(groups) || !groups.every(isGroup)) throw Error("装配 JSON 中的分组或零件格式无效");
-  return indexParts(fromGroups(groups));
+  return indexParts(fromGroups(groups), "json");
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -88,6 +89,14 @@ function isGroup(value: unknown): value is AssemblyJsonGroup {
     Array.isArray(value.parts) && value.parts.every(isPart);
 }
 
+// Keep CAD outlines visible over shaded faces, including when the part is selected.
+export function cadFaceMaterial(color: number): THREE.MeshPhongMaterial {
+  return new THREE.MeshPhongMaterial({
+    color, emissive: 0x1c1c1c, specular: 0x242424, shininess: 32,
+    polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
+  });
+}
+
 function fromGroups(groups: AssemblyJsonGroup[]): THREE.Group {
   const model = new THREE.Group();
   for (const {label, parts} of groups) {
@@ -99,10 +108,7 @@ function fromGroups(groups: AssemblyJsonGroup[]): THREE.Group {
       geometry.setAttribute("position", new THREE.Float32BufferAttribute(xyz, 3));
       geometry.setIndex(indices);
       geometry.computeVertexNormals();
-      const part = new THREE.Mesh(geometry, new THREE.MeshPhongMaterial({
-        color, emissive: 0x1c1c1c, specular: 0x242424, shininess: 32,
-        polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
-      }));
+      const part = new THREE.Mesh(geometry, cadFaceMaterial(color));
       part.name = label;
       part.userData.part = true;
       const segments = [];
