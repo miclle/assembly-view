@@ -1,12 +1,21 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { navigationCube } from "./navigation-cube.js";
+import type { AssemblyModel, AssemblyPart } from "./load-model.js";
+import type { CubeCommand } from "./navigation-cube.js";
+
+export interface ViewOptions {
+  home: [number, number, number];
+  front: 1 | -1;
+  right: 1 | -1;
+}
+
 const V = THREE.Vector3;
 
-export function installViewer(root, model, options, signal) {
-  const $ = (id) => root.getElementById(id);
+export function installViewer(root: ShadowRoot, model: AssemblyModel, options: ViewOptions, signal: AbortSignal): void {
+  const $ = (id: string) => root.getElementById(id)!;
   const host = $("canvas-holder");
-  const amount = $("explosion");
+  const amount = root.querySelector<HTMLInputElement>("#explosion")!;
   const tree = $("part-tree");
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   signal.addEventListener("abort", () => {
@@ -36,46 +45,19 @@ export function installViewer(root, model, options, signal) {
   headlight.position.set(-0.28, 0.19, 1);
   camera.add(headlight, headlight.target);
 
-  scene.add(model);
-  model.updateMatrixWorld(true);
-
-  const entries = new Map();
-  const owner = new Map();
-  // Authored part nodes may contain several meshes. Plain GLBs fall back to one part per mesh.
-  let usesPartMetadata = false;
-  model.traverse(node => {
-    if (node.userData.part) usesPartMetadata = true;
-    node.visible = node.userData.visible ?? node.visible;
-  });
-  model.traverse(mesh => {
-    if (!mesh.isMesh) return;
-    let part = mesh;
-    if (usesPartMetadata) {
-      while (part && !part.userData.part) part = part.parent;
-      if (!part) return;
-    }
-    if (!entries.has(part)) {
-      entries.set(part, { base: part.position.clone(), box: new THREE.Box3(),
-        center: new V(), shift: new V(), meshes: [] });
-    }
-    mesh.geometry.computeBoundingBox();
-    const entry = entries.get(part);
-    entry.box.union(mesh.geometry.boundingBox.clone().applyMatrix4(mesh.matrixWorld));
-    entry.meshes.push(mesh);
-    owner.set(mesh, part);
-  });
-  for (const entry of entries.values()) entry.box.getCenter(entry.center);
-  if (!entries.size) throw Error("模型中没有可显示的零件");
-  let selected;
-  const originals = new Map();
+  const { root: assembly, parts, owners } = model;
+  scene.add(assembly);
+  if (!parts.size) throw Error("模型中没有可显示的零件");
+  let selected: AssemblyPart | undefined;
+  const originals = new Map<THREE.Mesh, THREE.Mesh["material"]>();
   const highlight = new THREE.MeshPhongMaterial({ color: 0x17a783, side: THREE.DoubleSide });
   signal.addEventListener("abort", () => {
     for (const [mesh, material] of originals) mesh.material = material;
     highlight.dispose();
-    cancelAnimationFrame(frame);
+    if (frame !== undefined) cancelAnimationFrame(frame);
   }, { once: true });
-  let visible;
-  let frame;
+  let visible: AssemblyPart[] = [];
+  let frame: number | undefined;
   function draw() {
     if (frame) return;
     frame = requestAnimationFrame(() => {
@@ -84,41 +66,41 @@ export function installViewer(root, model, options, signal) {
     });
   }
 
-  function select(node) {
+  function select(part?: AssemblyPart) {
     for (const [mesh, material] of originals) mesh.material = material;
     originals.clear();
-    selected = node;
-    $("selection").hidden = !node;
-    if (node) {
-      for (const mesh of entries.get(node).meshes) {
+    selected = part;
+    $("selection").hidden = !part;
+    if (part) {
+      for (const mesh of part.meshes) {
         originals.set(mesh, mesh.material);
         mesh.material = highlight;
       }
-      $("selection").textContent = node.userData.label || node.name;
+      $("selection").textContent = part.node.userData.label || part.node.name;
     }
     draw();
   }
 
   function explode() {
     const ratio = Number(amount.value) / 100;
-    for (const [node, entry] of entries)
-      node.position.copy(entry.base).addScaledVector(entry.shift, ratio);
-    $("amount").value = amount.value + "%";
+    for (const part of parts.values())
+      part.node.position.copy(part.base).addScaledVector(part.shift, ratio);
+    $("amount").textContent = amount.value + "%";
     draw();
   }
 
   function planExplosion() {
     visible = [];
-    model.traverseVisible((node) => {
-      if (entries.has(node)) visible.push(node);
+    assembly.traverseVisible(node => {
+      const part = parts.get(node);
+      if (part) visible.push(part);
     });
     const bounds = new THREE.Box3();
-    for (const node of visible) bounds.union(entries.get(node).box);
+    for (const part of visible) bounds.union(part.box);
     const origin = bounds.getCenter(new V());
     const span = bounds.getSize(new V()).length();
-    const clusters = [];
-    for (const node of visible) {
-      const item = entries.get(node);
+    const clusters: AssemblyPart[][] = [];
+    for (const item of visible) {
       const delta = item.shift.copy(item.center).sub(origin);
       delta.multiplyScalar(
         0.68 + (0.11 * span) / Math.max(delta.length(), 0.025 * span, 1e-9),
@@ -135,7 +117,8 @@ export function installViewer(root, model, options, signal) {
         (size, item) => size.add(item.box.getSize(new V())),
         new V(),
       );
-      const axis = ["x", "y", "z"].sort((a, b) => sum[a] - sum[b])[0];
+      const axes: ("x" | "y" | "z")[] = ["x", "y", "z"];
+      const axis = axes.sort((a, b) => sum[a] - sum[b])[0];
       const gap = span * 0.009;
       let start =
         group.reduce((s, item) => s + item.center[axis] + item.shift[axis], 0) /
@@ -148,25 +131,25 @@ export function installViewer(root, model, options, signal) {
       }
     }
     // Convert world-space translations to parent-local vectors.
-    for (const node of visible) {
-      const inv = node.parent.matrixWorld.clone().invert();
-      entries
-        .get(node)
-        .shift.applyMatrix3(new THREE.Matrix3().setFromMatrix4(inv));
+    for (const part of visible) {
+      const parent = part.node.parent;
+      if (!parent) continue;
+      const inv = parent.matrixWorld.clone().invert();
+      part.shift.applyMatrix3(new THREE.Matrix3().setFromMatrix4(inv));
     }
     amount.disabled = visible.length < 2;
-    if (amount.disabled) amount.value = 0;
-    if (selected && !visible.includes(selected)) select(null);
+    if (amount.disabled) amount.value = "0";
+    if (selected && !visible.includes(selected)) select();
     explode();
   }
 
-  function fit(direction, padding = 1.24) {
+  function fit(direction?: THREE.Vector3, padding = 1.24) {
     if (!visible.length) return;
     const bounds = new THREE.Box3();
-    model.updateMatrixWorld(true);
-    const visibleMeshes = visible.flatMap(node => entries.get(node).meshes);
+    assembly.updateMatrixWorld(true);
+    const visibleMeshes = visible.flatMap(part => part.meshes);
     for (const mesh of visibleMeshes)
-      bounds.union(mesh.geometry.boundingBox.clone().applyMatrix4(mesh.matrixWorld));
+      bounds.union(mesh.geometry.boundingBox!.clone().applyMatrix4(mesh.matrixWorld));
     const center = bounds.getCenter(new V());
     const distance = Math.max(bounds.getSize(new V()).length(), 0.001);
     const axis =
@@ -185,7 +168,7 @@ export function installViewer(root, model, options, signal) {
         camera.matrixWorldInverse,
         node.matrixWorld,
       );
-      projected.union(node.geometry.boundingBox.clone().applyMatrix4(toView));
+      projected.union(node.geometry.boundingBox!.clone().applyMatrix4(toView));
     }
     const aspect = Math.max(1, host.clientWidth) / Math.max(1, host.clientHeight);
     const half =
@@ -207,7 +190,7 @@ export function installViewer(root, model, options, signal) {
     draw();
   }
 
-  function treeRow(node) {
+  function treeRow(node: THREE.Object3D): HTMLElement {
     const label = document.createElement("label");
     const check = document.createElement("input");
     check.type = "checkbox";
@@ -217,7 +200,7 @@ export function installViewer(root, model, options, signal) {
       node.visible = check.checked;
       planExplosion();
     });
-    if (entries.has(node)) return label;
+    if (parts.has(node)) return label;
     const branch = document.createElement("details");
     const summary = document.createElement("summary");
     summary.append(label);
@@ -229,10 +212,7 @@ export function installViewer(root, model, options, signal) {
     });
     return branch;
   }
-  function showTree(root) {
-    tree.replaceChildren(...root.children.map(treeRow));
-  }
-  showTree(model);
+  tree.replaceChildren(...assembly.children.map(treeRow));
   $("tree-toggle").onclick = () => {
     tree.hidden = !tree.hidden;
     $("tree-toggle").setAttribute("aria-expanded", String(!tree.hidden));
@@ -241,7 +221,7 @@ export function installViewer(root, model, options, signal) {
   const worldUp = new V(0, 1, 0);
   // OrbitControls captures its up axis at construction. Rebind when rolling
   // the camera so subsequent drag, pan and zoom keep the new screen frame.
-  function setUp(up) {
+  function setUp(up: THREE.Vector3) {
     if (camera.up.distanceToSquared(up) < 1e-12) return;
     const target = controls.target.clone();
     const position = camera.position.clone();
@@ -252,13 +232,13 @@ export function installViewer(root, model, options, signal) {
     camera.position.copy(position);
     controls.addEventListener("change", cameraChanged);
   }
-  function canonical(direction) {
+  function canonical(direction: THREE.Vector3) {
     setUp(worldUp);
     if (Math.abs(direction.y) === 1)
       return new V(0, direction.y, 0.000001).normalize();
     return direction;
   }
-  function snap(direction) {
+  function snap(direction: THREE.Vector3) {
     const radius = camera.position.distanceTo(controls.target);
     const axis = canonical(direction);
     camera.position.copy(controls.target).addScaledVector(axis, radius);
@@ -269,7 +249,7 @@ export function installViewer(root, model, options, signal) {
     fit(canonical(homeDirection));
     cameraChanged();
   }
-  function cubeCommand(key) {
+  function cubeCommand(key: CubeCommand) {
     if (key === "home") return homeView();
     const offset = camera.position.clone().sub(controls.target);
     const up = new V(0, 1, 0).applyQuaternion(camera.quaternion);
@@ -283,7 +263,7 @@ export function installViewer(root, model, options, signal) {
     controls.update();
     cameraChanged();
   }
-  const cube = navigationCube($("nav-cube"), snap, cubeCommand, options.front, options.right);
+  const cube = navigationCube(root.querySelector<SVGSVGElement>("#nav-cube")!, snap, cubeCommand, options.front, options.right);
   function cameraChanged() {
     cube.update(camera.quaternion);
     draw();
@@ -291,7 +271,7 @@ export function installViewer(root, model, options, signal) {
   controls.addEventListener("change", cameraChanged);
   $("fit").onclick = () => fit();
   amount.addEventListener("input", explode);
-  let start;
+  let start: [number, number] | undefined;
   canvas.addEventListener("pointerdown", (event) => {
     start = [event.clientX, event.clientY];
   });
@@ -313,8 +293,9 @@ export function installViewer(root, model, options, signal) {
       camera,
     );
     scene.updateMatrixWorld(true);
-    const meshes = visible.flatMap(node => entries.get(node).meshes);
-    select(owner.get(ray.intersectObjects(meshes, false)[0]?.object));
+    const meshes = visible.flatMap(part => part.meshes);
+    const [hit] = ray.intersectObjects(meshes, false);
+    select(hit && owners.get(hit.object));
   });
   planExplosion();
   renderer.setSize(host.clientWidth, host.clientHeight, false);

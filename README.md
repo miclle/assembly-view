@@ -28,6 +28,17 @@ npm install github:miclle/assembly-view
 <assembly-view src="./models/assembly.glb"></assembly-view>
 ```
 
+TypeScript 项目引入组件后，可以直接从标签名推断元素类型。加载错误通过 `event.detail` 提供 `Error` 对象。
+
+```ts
+import "@miclle/assembly-view";
+
+const viewer = document.querySelector("assembly-view");
+viewer?.addEventListener("error", event => console.error(event.detail.message));
+```
+
+为导出的 JSON 数据添加类型时，可使用包提供的 `AssemblyJsonGroup[]` 和 `AssemblyJsonPart`。
+
 ## 模型与视角
 
 | 输入 | 零件与外观 |
@@ -52,7 +63,8 @@ npm install github:miclle/assembly-view
 
 ```sh
 npm ci
+npm run typecheck
 npm run build
 ```
 
-生成的 `dist/assembly-view.js` 包含 Three.js、查看器控件及样式，可以随站点一起部署。`npm pack` 可生成供其他项目本地安装的包。
+构建会执行严格类型检查，并生成随包分发的 TypeScript 声明。生成的 `dist/assembly-view.js` 包含 Three.js、查看器控件及样式，可以随站点一起部署。`npm pack` 可生成供其他项目本地安装的包。

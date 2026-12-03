@@ -1,16 +1,17 @@
 import { Vector3, Quaternion } from "three";
 
 const NS = "http://www.w3.org/2000/svg";
-const v = (x, y, z) => new Vector3(x, y, z);
-const axes = ["x", "y", "z"];
-const svg = (tag, attrs = {}) => {
+const v = (x: number, y: number, z: number) => new Vector3(x, y, z);
+const axes = ["x", "y", "z"] as const;
+type Axis = typeof axes[number];
+const svg = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number> = {}) => {
   const el = document.createElementNS(NS, tag);
-  for (const [k, val] of Object.entries(attrs)) el.setAttribute(k, val);
+  for (const [k, val] of Object.entries(attrs)) el.setAttribute(k, String(val));
   return el;
 };
 
 // Permuting three half-widths gives octagonal faces, rectangular bevels and hexagonal corners.
-function cubeSurfaces(names) {
+function cubeSurfaces(names: Record<Axis, string[]>) {
   const vertices = [];
   for (const x of [-1, 1]) for (const y of [-1, 1]) for (const z of [-1, 1]) {
     for (const a of axes) for (const b of axes.filter(k => k !== a)) {
@@ -24,7 +25,7 @@ function cubeSurfaces(names) {
   for (const x of [-1, 0, 1]) for (const y of [-1, 0, 1]) for (const z of [-1, 0, 1]) {
     if (!x && !y && !z) continue;
     const direction = v(x, y, z);
-    const label = ["y", "z", "x"].filter(k => direction[k])
+    const label = (["y", "z", "x"] as const).filter(k => direction[k])
       .map(k => names[k][Number(direction[k] > 0)]).join("");
     const normal = direction.clone().normalize();
     const support = Math.max(...vertices.map(p => p.dot(normal)));
@@ -33,14 +34,14 @@ function cubeSurfaces(names) {
     const up = Math.abs(y) === direction.length() ? v(0, 0, -y) : v(0, 1, 0);
     const right = up.clone().cross(normal).normalize();
     up.crossVectors(normal, right);
-    const angle = p => Math.atan2(p.dot(up), p.dot(right));
+    const angle = (p: Vector3) => Math.atan2(p.dot(up), p.dot(right));
     points.sort((a, b) => angle(a) - angle(b));
     surfaces.push({ normal, center, right, up, points, label: label + "视图", face: direction.length() === 1 });
   }
   return surfaces;
 }
 
-function control(label, action) {
+function control(label: string, action: () => void) {
   const g = svg("g", { role: "button", tabindex: 0, "aria-label": label });
   const title = svg("title");
   title.textContent = label;
@@ -61,9 +62,11 @@ const commands = [
   ["逆时针旋转", "ccw", 33, 24, "M 9,-5 Q -2,-4 -7,6 M -7,0 L -7,6 L -1,5", 0],
   ["顺时针旋转", "cw", 127, 24, "M -9,-5 Q 2,-4 7,6 M 7,0 L 7,6 L 1,5", 0],
   ["恢复默认视角", "home", 133, 137, "M -8,-4 L 0,-8 L 8,-4 L 8,5 L 0,9 L -8,5 Z M -8,-4 L 0,0 L 8,-4 M 0,0 V 9", 0],
-];
+] as const;
+export type CubeCommand = typeof commands[number][1];
 
-export function navigationCube(root, snap, command, frontSign, rightSign) {
+export function navigationCube(root: SVGSVGElement, snap: (direction: Vector3) => void,
+  command: (key: CubeCommand) => void, frontSign: 1 | -1, rightSign: 1 | -1) {
   const names = {
     x: rightSign > 0 ? ["左", "右"] : ["右", "左"],
     y: ["下", "上"],
@@ -88,15 +91,15 @@ export function navigationCube(root, snap, command, frontSign, rightSign) {
     root.append(g);
   }
   // CAD axes point forward, left and up in the configured model frame.
-  const triad = [[v(0,0,frontSign), "#bc5357"], [v(-rightSign,0,0), "#478950"], [v(0,1,0), "#5069b2"]]
+  const triad = ([[v(0,0,frontSign), "#bc5357"], [v(-rightSign,0,0), "#478950"], [v(0,1,0), "#5069b2"]] as const)
     .map(([axis, stroke]) => {
       const line = svg("line", { x1: 29, y1: 130, stroke, "pointer-events": "none" });
       root.prepend(line);
-      return [axis, line];
+      return [axis, line] as const;
     });
   const inv = new Quaternion();
-  const project = p => p.clone().applyQuaternion(inv);
-  function update(q) {
+  const project = (p: Vector3) => p.clone().applyQuaternion(inv);
+  function update(q: Quaternion) {
     inv.copy(q).invert();
     const scale = 36;
     for (const {normal, center, right, up, points, face, group, polygon, text} of surfaces) {
@@ -117,8 +120,8 @@ export function navigationCube(root, snap, command, frontSign, rightSign) {
     }
     for (const [axis,line] of triad) {
       const p = project(axis);
-      line.setAttribute("x2", 29 + 17*p.x);
-      line.setAttribute("y2", 130 - 17*p.y);
+      line.setAttribute("x2", String(29 + 17*p.x));
+      line.setAttribute("y2", String(130 - 17*p.y));
     }
     root.style.visibility = "visible";
   }
