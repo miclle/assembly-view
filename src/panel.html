@@ -1,0 +1,10 @@
+<section class="viewer" aria-label="三维装配查看器">
+    <div class="viewbar"><button type="button" id="tree-toggle" aria-expanded="false" aria-controls="part-tree"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 3v15h5M4 8h5M12 8h8m-8 10h8"/></svg> 零件树</button>
+    <button type="button" id="fit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5"/></svg> 适应视图</button></div>
+    <div class="viewport"><div id="canvas-holder"></div>
+    <svg id="nav-cube" viewBox="0 0 160 160" role="group" aria-label="视图导航立方体"></svg>
+    <aside id="part-tree" hidden aria-label="装配零件树"></aside>
+    <div id="loading" role="status">正在载入 CAD 模型…</div><output id="selection" hidden></output></div>
+    <div class="explode"><label for="explosion"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m3 8 9-5 9 5-9 5zM3 12l9 5 9-5M3 16l9 5 9-5"/></svg> 爆炸图</label>
+    <input id="explosion" type="range" min="0" max="100" value="0" disabled><output for="explosion" id="amount">0%</output></div>
+    </section>

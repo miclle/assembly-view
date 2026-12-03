@@ -1,0 +1,23 @@
+{
+  "name": "@miclle/assembly-view",
+  "version": "0.1.0",
+  "description": "An embeddable CAD assembly viewer with a part tree, navigation cube and exploded views.",
+  "type": "module",
+  "exports": "./dist/assembly-view.js",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "esbuild src/index.js --bundle --format=esm --target=es2022 --minify --loader:.css=text --loader:.html=text --legal-comments=eof --outfile=dist/assembly-view.js && node build-notices.mjs",
+    "prepare": "npm run build"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "three": "0.187.0"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/miclle/assembly-view.git"
+  }
+}

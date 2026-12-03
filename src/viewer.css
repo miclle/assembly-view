@@ -1,0 +1,162 @@
+:host {
+  display: block;
+  --accent: var(--assembly-accent, #08766a);
+  --line: #d6e0de;
+  color: #182e30;
+  color-scheme: light;
+  font: 15px/1.6 system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+button, input { color: inherit; font: inherit; }
+button { cursor: pointer; padding: 6px 10px; background: white; border: 1px solid var(--line); border-radius: 6px; }
+summary { cursor: pointer; }
+button svg, label svg { width: 16px; height: 16px; vertical-align: middle; }
+.viewer {
+  border: 1px solid #bdcfca;
+  border-radius: 10px;
+  overflow: hidden;
+  background: white;
+}
+
+.viewbar,
+.explode {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+  padding: 9px 13px;
+  font-size: 13px;
+  background: white;
+}
+#fit { margin-inline-start: auto; }
+.viewer .viewbar > button { min-height: 36px; }
+@media (pointer: coarse) {
+  .viewer .viewbar > button { min-height: 44px; }
+}
+.viewbar button:hover {
+  border-color: var(--accent);
+}
+.viewbar svg,
+.explode svg {
+  width: 16px;
+}
+.viewport {
+  height: var(--assembly-height, clamp(360px, 56vh, 690px));
+  position: relative;
+  overflow: hidden;
+  border-block: 1px solid var(--line);
+  background-color: white;
+}
+#canvas-holder,
+#canvas-holder canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+}
+#nav-cube {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: clamp(108px, 12vw, 148px);
+  height: auto;
+  visibility: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+#nav-cube [role="button"] {
+  cursor: pointer;
+  pointer-events: auto;
+  -webkit-tap-highlight-color: transparent;
+}
+.cube-surface polygon { stroke: #677b75; stroke-width: .8; stroke-linejoin: round; }
+.cube-surface text { fill: #334a43; font: 600 14px system-ui, sans-serif; pointer-events: none; }
+.cube-command rect { fill: transparent; }
+.cube-command path { fill: none; stroke: #597068; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+/* Draw feedback on the hit shape instead of the SVG group's rectangular bounds. */
+#nav-cube [role="button"]:focus { outline: none; }
+@media (hover: hover) {
+  #nav-cube g:hover > :is(polygon, rect) { fill: #d5e8e0; }
+}
+#nav-cube g:active > :is(polygon, rect) { fill: #b5d8c9; }
+#nav-cube g:focus-visible > :is(polygon, rect) {
+  fill: #d5e8e0;
+  stroke: #166956;
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+@media (forced-colors: active) {
+  #nav-cube g:focus-visible > :is(polygon, rect) { stroke: Highlight; }
+}
+@media (max-width: 590px) {
+  #nav-cube { top: 2px; right: 2px; }
+  .viewport:has(#part-tree:not([hidden])) #nav-cube { display: none; }
+}
+#part-tree {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: #fffffff5;
+  overflow: auto;
+  width: min(340px, 85%);
+  border-right: 1px solid var(--line);
+  padding: 12px;
+  font-size: 12px;
+}
+#part-tree details {
+  padding-left: 9px;
+}
+#part-tree summary {
+  font-weight: 600;
+}
+#part-tree label {
+  display: flex;
+  gap: 5px;
+  align-items: baseline;
+  cursor: pointer;
+  margin: 2px 0;
+}
+#part-tree input,
+.explode input {
+  accent-color: var(--accent);
+}
+#part-tree details > summary label {
+  display: inline-flex;
+}
+#loading,
+#selection {
+  position: absolute;
+  background: #fffffff0;
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-size: 13px;
+}
+#loading {
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+#selection {
+  right: 10px;
+  bottom: 10px;
+  max-width: 80%;
+  pointer-events: none;
+}
+.explode {
+  padding: 13px 18px;
+}
+.explode label {
+  font-weight: 600;
+}
+.explode input {
+  flex: 1;
+  min-width: 60px;
+}
+.explode output {
+  font:
+    13px ui-monospace,
+    monospace;
+  min-width: 4ch;
+  text-align: right;
+}
