@@ -37,6 +37,8 @@ button svg, label svg { width: 16px; height: 16px; vertical-align: middle; }
 .viewbar button:hover {
   border-color: var(--accent);
 }
+.viewbar button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: white; }
+button:disabled { cursor: default; opacity: .5; }
 .viewbar svg,
 .explode svg {
   width: 16px;
@@ -160,3 +162,38 @@ button svg, label svg { width: 16px; height: 16px; vertical-align: middle; }
   min-width: 4ch;
   text-align: right;
 }
+
+#section-controls {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  width: min(400px, calc(100% - 20px));
+  height: min(300px, calc(100% - 160px));
+  pointer-events: none;
+}
+#section-controls label {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 9px;
+  background: #fffffff5;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-size: 12px;
+  pointer-events: auto;
+}
+.section-horizontal { bottom: 0; right: 44px; width: calc(100% - 44px); height: 36px; }
+.section-vertical { right: 0; bottom: 44px; width: 36px; height: calc(100% - 44px); flex-direction: column; }
+#section-controls span, #section-controls output { flex: none; white-space: nowrap; }
+#section-controls .section-icon { display: inline-flex; align-items: center; justify-content: center; }
+#section-controls .section-icon svg { width: 16px; height: 16px; display: block; }
+#section-controls output { font-variant-numeric: tabular-nums; text-align: right; }
+.section-horizontal output { width: 6ch; }
+.section-vertical .section-icon, .section-vertical output { writing-mode: vertical-rl; }
+.section-vertical output { height: 6ch; }
+#section-controls input { flex: 1; min-width: 0; min-height: 0; margin: 0; accent-color: var(--accent); cursor: pointer; }
+#section-horizontal { width: 0; height: 28px; }
+#section-vertical { writing-mode: vertical-lr; direction: ltr; width: 28px; height: 0; }
+.viewport:has(#section-controls:not([hidden])) #selection { left: 10px; right: auto; bottom: 54px; max-width: calc(100% - 64px); }
+#part-tree { z-index: 1; }

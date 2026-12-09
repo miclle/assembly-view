@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { navigationCube } from "./navigation-cube.js";
 import { planExplosion as planShifts } from "./explode.js";
+import { setupSectionView } from "./section-view.js";
 import { cadFaceMaterial, type AssemblyModel, type AssemblyPart } from "./load-model.js";
 import type { CubeCommand } from "./navigation-cube.js";
 
@@ -70,6 +71,9 @@ export function installViewer(root: ShadowRoot, model: AssemblyModel, options: V
     });
   }
 
+  const section = setupSectionView(root, options.right, draw);
+  renderer.clippingPlanes = section.planes;
+
   function select(part?: AssemblyPart) {
     for (const [mesh, material] of originals) mesh.material = material;
     originals.clear();
@@ -89,6 +93,13 @@ export function installViewer(root: ShadowRoot, model: AssemblyModel, options: V
     const ratio = Number(amount.value) / 100;
     for (const part of parts.values())
       part.node.position.copy(part.base).addScaledVector(part.shift, ratio);
+    assembly.updateMatrixWorld(true);
+    const bounds = new THREE.Box3();
+    for (const part of parts.values()) {
+      for (const mesh of part.meshes)
+        bounds.union(mesh.geometry.boundingBox!.clone().applyMatrix4(mesh.matrixWorld));
+    }
+    section.updateBounds(bounds);
     $("amount").textContent = amount.value + "%";
     draw();
   }
@@ -290,7 +301,7 @@ export function installViewer(root: ShadowRoot, model: AssemblyModel, options: V
     );
     scene.updateMatrixWorld(true);
     const meshes = visible.flatMap(part => part.meshes);
-    const [hit] = ray.intersectObjects(meshes, false);
+    const hit = ray.intersectObjects(meshes, false).find(hit => section.contains(hit.point));
     select(hit && owners.get(hit.object));
   });
   planExplosion();
