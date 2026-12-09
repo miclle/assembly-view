@@ -19,7 +19,9 @@
   "scripts": {
     "build": "tsc --declaration --emitDeclarationOnly && esbuild src/index.ts --bundle --format=esm --target=es2022 --minify --loader:.css=text --loader:.html=text --legal-comments=eof --outfile=dist/assembly-view.js && node build-notices.mjs",
     "prepare": "npm run build",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "example": "esbuild src/index.ts --bundle --format=esm --target=es2022 --sourcemap --loader:.css=text --loader:.html=text --outfile=examples/assets/assembly-view.js --servedir=examples --serve",
+    "example:models": "node examples/generate-models.mjs"
   },
   "devDependencies": {
     "@types/three": "0.187.0",

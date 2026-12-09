@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { navigationCube } from "./navigation-cube.js";
+import { planExplosion as planShifts } from "./explode.js";
 import { cadFaceMaterial, type AssemblyModel, type AssemblyPart } from "./load-model.js";
 import type { CubeCommand } from "./navigation-cube.js";
 
@@ -92,47 +93,36 @@ export function installViewer(root: ShadowRoot, model: AssemblyModel, options: V
     draw();
   }
 
+  // Zoom out (never in) while exploding so separated parts stay inside the viewport.
+  function keepInView(padding = 1.08) {
+    if (!visible.length) return;
+    assembly.updateMatrixWorld(true);
+    camera.updateMatrixWorld();
+    const projected = new THREE.Box3();
+    for (const mesh of visible.flatMap(part => part.meshes)) {
+      const toView = new THREE.Matrix4().multiplyMatrices(camera.matrixWorldInverse, mesh.matrixWorld);
+      projected.union(mesh.geometry.boundingBox!.clone().applyMatrix4(toView));
+    }
+    const reach = (limit: number, a: number, b: number) =>
+      limit / Math.max(Math.abs(a), Math.abs(b), 1e-9);
+    const zoom = Math.min(
+      reach(camera.right, projected.min.x, projected.max.x),
+      reach(camera.top, projected.min.y, projected.max.y),
+    ) / padding;
+    if (camera.zoom <= zoom) return;
+    camera.zoom = Math.max(zoom, controls.minZoom);
+    camera.updateProjectionMatrix();
+    controls.update();
+    draw();
+  }
+
   function planExplosion() {
     visible = [];
     assembly.traverseVisible(node => {
       const part = parts.get(node);
       if (part) visible.push(part);
     });
-    const bounds = new THREE.Box3();
-    for (const part of visible) bounds.union(part.box);
-    const origin = bounds.getCenter(new V());
-    const span = bounds.getSize(new V()).length();
-    const clusters: AssemblyPart[][] = [];
-    for (const item of visible) {
-      const delta = item.shift.copy(item.center).sub(origin);
-      delta.multiplyScalar(
-        0.68 + (0.11 * span) / Math.max(delta.length(), 0.025 * span, 1e-9),
-      );
-      // Give stacked and concentric parts separate space along their narrowest axis.
-      const near = clusters.find(
-        (group) => group[0].center.distanceTo(item.center) < span * 0.007,
-      );
-      if (near) near.push(item);
-      else clusters.push([item]);
-    }
-    for (const group of clusters.filter((items) => items.length > 1)) {
-      const sum = group.reduce(
-        (size, item) => size.add(item.box.getSize(new V())),
-        new V(),
-      );
-      const axes: ("x" | "y" | "z")[] = ["x", "y", "z"];
-      const axis = axes.sort((a, b) => sum[a] - sum[b])[0];
-      const gap = span * 0.009;
-      let start =
-        group.reduce((s, item) => s + item.center[axis] + item.shift[axis], 0) /
-          group.length -
-        (sum[axis] + gap * (group.length - 1)) / 2;
-      for (const item of group) {
-        const width = item.box.max[axis] - item.box.min[axis];
-        item.shift[axis] = start + width / 2 - item.center[axis];
-        start += width + gap;
-      }
-    }
+    planShifts(visible);
     // Convert world-space translations to parent-local vectors.
     for (const part of visible) {
       const parent = part.node.parent;
@@ -273,7 +263,10 @@ export function installViewer(root: ShadowRoot, model: AssemblyModel, options: V
   }
   controls.addEventListener("change", cameraChanged);
   $("fit").onclick = () => fit();
-  amount.addEventListener("input", explode);
+  amount.addEventListener("input", () => {
+    explode();
+    keepInView();
+  });
   let start: [number, number] | undefined;
   canvas.addEventListener("pointerdown", (event) => {
     start = [event.clientX, event.clientY];

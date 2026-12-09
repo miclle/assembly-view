@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AssemblyView 示例</title>
+  <script type="module" src="./assets/assembly-view.js"></script>
+  <style>
+    :root { color-scheme: light; --ink: #182e30; --muted: #5b6f72; --line: #d6e0de; }
+    * { box-sizing: border-box; }
+    body { margin: 0; color: var(--ink); background: #f4f7f6; font: 15px/1.7 system-ui, sans-serif; }
+    main { max-width: 1040px; margin: 0 auto; padding: 32px 20px 64px; }
+    h1 { margin: 0 0 4px; font-size: 28px; }
+    h2 { margin: 48px 0 6px; font-size: 20px; }
+    p { margin: 6px 0 14px; color: var(--muted); }
+    code { padding: 1px 5px; background: #e8eeec; border-radius: 4px; font-size: 13px; }
+    pre { margin: 14px 0 0; padding: 12px 14px; overflow-x: auto; color: #e6efed; background: #1e2b2d; border-radius: 8px; font-size: 13px; line-height: 1.6; }
+    pre code { padding: 0; background: none; font-size: inherit; }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 12px; font-size: 14px; }
+    .controls button { padding: 5px 12px; color: inherit; background: white; border: 1px solid var(--line); border-radius: 6px; font: inherit; cursor: pointer; }
+    .controls button[aria-pressed="true"] { color: white; background: #08766a; border-color: #08766a; }
+    .log { margin: 10px 0 0; color: var(--muted); font: 13px/1.5 ui-monospace, monospace; }
+    .accent { --assembly-accent: #c2410c; --assembly-height: 420px; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>AssemblyView 示例</h1>
+  <p>拖动旋转、滚轮缩放、点选零件；用左侧零件树控制显隐，用导航立方体切换视角，拖动滑块查看爆炸图。</p>
+
+  <h2>装配 JSON（gzip 压缩）</h2>
+  <p>轴承座装配：三个分组（底座、传动、紧固件），每个零件带 CAD 轮廓线。模型文件为 <code>models/bearing-block.json.gz</code>。</p>
+  <assembly-view id="bearing" src="./models/bearing-block.json.gz" home="1 0.9 1.4" front="+z"></assembly-view>
+  <div class="log" id="bearing-log">加载中…</div>
+  <pre><code>&lt;assembly-view src="./models/bearing-block.json.gz" home="1 0.9 1.4" front="+z"&gt;&lt;/assembly-view&gt;</code></pre>
+
+  <h2>自包含 GLB</h2>
+  <p>机械臂：保留节点层级（底座、臂、末端执行器）与 PBR 材质；带 <code>extras.part</code> 的节点把多个网格合成一个零件，<code>extras.visible: false</code> 的防护罩默认隐藏，可在零件树中打开。</p>
+  <assembly-view id="arm" src="./models/robot-arm.glb" home="1.2 0.8 1" front="+z"></assembly-view>
+  <div class="log" id="arm-log">加载中…</div>
+  <pre><code>&lt;assembly-view src="./models/robot-arm.glb" home="1.2 0.8 1" front="+z"&gt;&lt;/assembly-view&gt;</code></pre>
+
+  <h2>动态切换属性与自定义样式</h2>
+  <p>修改 <code>src</code> 或 <code>home</code> 会重新加载；通过 <code>--assembly-height</code> 和 <code>--assembly-accent</code> 调整高度与强调色。</p>
+  <div class="controls" id="switcher">
+    模型：
+    <button data-src="./models/bearing-block.json.gz" aria-pressed="true">轴承座 JSON</button>
+    <button data-src="./models/robot-arm.glb">机械臂 GLB</button>
+    <button data-src="./models/missing.glb">不存在的文件（演示错误）</button>
+  </div>
+  <div class="controls" id="views">
+    初始视角：
+    <button data-home="1 1.15 -1.4">默认</button>
+    <button data-home="0 0 1">正面</button>
+    <button data-home="0 1 0.05">俯视</button>
+    <button data-home="1 0.9 1.4" aria-pressed="true">轴测</button>
+  </div>
+  <assembly-view id="dynamic" class="accent" src="./models/bearing-block.json.gz" home="1 0.9 1.4" front="+z"></assembly-view>
+  <div class="log" id="dynamic-log">加载中…</div>
+  <pre><code>const viewer = document.querySelector("#dynamic");
+viewer.addEventListener("load", () =&gt; console.log("loaded"));
+viewer.addEventListener("error", event =&gt; console.error(event.detail.message));
+viewer.setAttribute("src", "./models/robot-arm.glb");</code></pre>
+</main>
+
+<script type="module">
+  for (const id of ["bearing", "arm", "dynamic"]) {
+    const viewer = document.getElementById(id);
+    const log = document.getElementById(`${id}-log`);
+    let started = performance.now();
+    new MutationObserver(() => { started = performance.now(); log.textContent = "加载中…"; })
+      .observe(viewer, { attributes: true, attributeFilter: ["src", "home"] });
+    viewer.addEventListener("load", () => {
+      log.textContent = `load：${viewer.getAttribute("src")} 用时 ${Math.round(performance.now() - started)} ms`;
+    });
+    viewer.addEventListener("error", event => {
+      log.textContent = `error：${event.detail.message}`;
+    });
+  }
+
+  const dynamic = document.getElementById("dynamic");
+  function group(containerId, attribute, key) {
+    const container = document.getElementById(containerId);
+    container.addEventListener("click", event => {
+      const button = event.target.closest("button");
+      if (!button) return;
+      for (const other of container.querySelectorAll("button")) other.setAttribute("aria-pressed", String(other === button));
+      dynamic.setAttribute(attribute, button.dataset[key]);
+    });
+  }
+  group("switcher", "src", "src");
+  group("views", "home", "home");
+</script>
+</body>
+</html>

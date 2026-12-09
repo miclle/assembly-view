@@ -2,6 +2,17 @@
 
 把 CAD 装配嵌进普通网页或 Astro 页面。读者可以拖动旋转、点选零件、用零件树控制显隐，也可以通过导航立方体切换视角，拖动滑块查看爆炸图。每个 `<assembly-view>` 独立加载自己的模型，控件与样式封装在 Shadow DOM 中。
 
+## 查看示例
+
+[`examples/`](examples/) 中包含一个演示页面和两个示例模型：轴承座（gzip 压缩的装配 JSON）和机械臂（带节点层级、多网格零件和默认隐藏零件的 GLB）。页面还演示了动态切换 `src`、`home`，监听 `load`、`error` 事件，以及用 CSS 自定义属性调整样式。
+
+```sh
+npm ci
+npm run example
+```
+
+打开 http://localhost:8000/ 即可查看。该命令直接从 `src/` 打包并启动本地服务，刷新页面即可看到源码修改的效果。示例模型由 [`examples/generate-models.mjs`](examples/generate-models.mjs) 生成，可用 `npm run example:models` 重新生成。
+
 ## 在项目中使用
 
 从 GitHub 安装，在宿主项目中保留依赖锁文件以固定版本。
