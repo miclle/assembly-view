@@ -3,6 +3,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { navigationCube } from "./navigation-cube.js";
 import { planExplosion as planShifts } from "./explode.js";
 import { setupSectionView } from "./section-view.js";
+import { sectionReference } from "./section-reference.js";
 import { cadFaceMaterial, type AssemblyModel, type AssemblyPart } from "./load-model.js";
 import type { CubeCommand } from "./navigation-cube.js";
 
@@ -68,11 +69,13 @@ export function installViewer(root: ShadowRoot, model: AssemblyModel, options: V
     frame = requestAnimationFrame(() => {
       frame = undefined;
       renderer.render(scene, camera);
+      drawSectionReference(scene, camera);
     });
   }
 
   const section = setupSectionView(root, options.right, draw);
   renderer.clippingPlanes = section.planes;
+  const drawSectionReference = sectionReference(renderer, section.planes, signal);
 
   function select(part?: AssemblyPart) {
     for (const [mesh, material] of originals) mesh.material = material;
